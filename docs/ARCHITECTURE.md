@@ -44,10 +44,17 @@
 
 ### 1.2 后端
 
-- **quickjs**（默认）：quickjs-emscripten（wasm，零 native 依赖，线性内存硬隔离）。
+- **quickjs**（wasm；npm 分发态与无 native 构建时的默认）：quickjs-emscripten（wasm，零 native 依赖，线性内存硬隔离）。
   `setMemoryLimit + setInterruptHandler`（超时）；句柄必须显式 dispose（evalCode/setProp
   所有权语义），否则 runtime dispose 断言失败
+- **native**：`@jsseal/engine-native`（quickjs-ng fork，N-API），源码构建
+  （`bash engine/build.sh`）后为默认后端
 - **nodevm**（开发调试）：node:vm 同一 prelude；锚库比较必须固定在同一后端内
+
+> **发布态说明**：npm 分发的 `@jsseal/engine-native` 0.6.0 tarball 只含 `dist/`，
+> 不含 `native/jsseal_engine.node`；因此 `npm install` 用户运行时 `isEngineAvailable()`
+> 探测失败，实际使用 wasm 后端。native 是源码构建后的默认后端——两者 `final check`
+> 均为 PASS（仅表示在锚库样本上行为等价，不覆盖未测到的输入或执行路径），但解混淆质量可能不同（见 README「后端与解混淆质量差异」）。
 
 ### 1.3 已踩坑记录
 
@@ -139,7 +146,7 @@ strip-antitamper → fold-constants → member-normalize → inline-decoder
 | 引擎底座 | fork quickjs-ng（纯 C，C11），补丁只挂稳定挂点：解释器 dispatch 表 / interrupt handler / 字符串构造函数 |
 | 开发环境 | native 上开发：lldb/gdb + ASAN/UBSAN/valgrind；wasm 同步 CI 构建作差异测试（同一磁带双后端重放必须一致） |
 | 插桩能力（native 独占） | opcode 级 trace（C 侧 ring buffer + 批量导出，禁止每事件一次跨边界调用）、gas 计量、原生污点传播、guest 不可觉察的种子拦截 |
-| 分发 | esbuild 式矩阵：macos-arm64/x64、linux-x64/arm64、windows-x64，N-API（node_api.h 纯 C，跨 Node 版本稳定 ABI）+ prebuildify + optionalDependencies |
+| 分发 | **计划，0.6.0 尚未落地**（当前 npm tarball 只含 `dist/`，见 §1.2 发布态说明）：esbuild 式矩阵：macos-arm64/x64、linux-x64/arm64、windows-x64，N-API（node_api.h 纯 C，跨 Node 版本稳定 ABI）+ prebuildify + optionalDependencies |
 | 安全 | native 引擎跑不可信代码必须进程隔离（worker_thread / child process）；CI 开 ASAN/UBSAN + 沿用 quickjs-ng fuzzing 基建 |
 | 备选集成形态 | 独立引擎进程 + stdout JSONL trace 流（零 ABI、宿主语言无关、天然崩溃隔离）——"底层工具"定位的完全体，与 NAPI 可共存 |
 | 分层拦截 | prelude（JS 层，两后端通用，第一层兜底）+ 引擎层原生钩子（根治层）。JS 层补丁可被 `delete Math.random` 绕过、被 toString 觉察；引擎层在 guest 看来不存在 |
@@ -159,7 +166,7 @@ strip-antitamper → fold-constants → member-normalize → inline-decoder
 | 引擎级种子拦截 | `JSContext.jsseal_seeds`：mode + 四类磁带（random/date/time/crypto）。拦截点：`js_math_random`（xorshift64star）、`date_now(ctx)`（含 `new Date()` 无参构造与 `Date.now()`）、`js_perf_now`、原生 crypto（`JS_AddSealCrypto`：C 实现 getRandomValues/randomUUID，独立 crypto 磁带） |
 | C API | `JS_SetSealSeedMode / JS_SetSealSeedTape / JS_GetSealSeedTape / JS_GetSealSeedConsumed / JS_GetSealSeedExhausted / JS_AddSealCrypto` |
 | **guest 不可觉察** | 引擎级拦截不触碰 JS 层属性——`Math.random.toString()` 返回 `function random() {[native code]}`、`delete Math.random` 无法恢复真实随机（实测验证）。prelude 的 JS 覆盖在 native 后端自动让位（`engineSeeds` 开关） |
-| 默认后端切换 | CLI/core 默认 native（`isEngineAvailable()` 探测，失败自动降级 quickjs-wasm） |
+| 默认后端切换 | 源码构建后 CLI/core 默认 native（`isEngineAvailable()` 探测，失败自动降级 quickjs-wasm；npm 分发无二进制，见 §1.2 发布态说明） |
 
 ### 双层拦截职责（native 后端）
 
