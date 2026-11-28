@@ -33,8 +33,8 @@ node packages/cli/dist/index.js samples/obfuscator-io.js -o out.js --report r.js
 
 **后端与解混淆质量差异（0.6.0 实测，不构成性能或还原度承诺）**：
 
-两个后端跑的是同一套环境封闭 + 锚库验证管线，`final check: PASS` 只保证**行为等价**，
-不保证还原程度相同。以 `samples/obfuscator-io.js`（20240 B）为例：
+两个后端跑的是同一套环境封闭 + 锚库验证管线，`final check: PASS` 只表示**在本次运行的锚库样本上行为等价**，
+既不覆盖未测到的输入或执行路径，也不保证还原程度相同。以 `samples/obfuscator-io.js`（20240 B）为例：
 
 | 后端 | 获取方式 | 输出大小 | 质量告警 |
 |---|---|---|---|
